@@ -5,4 +5,5 @@
 //   ・dialog は、全ページ共通のダイアログ用。元のサイトと同じく、ページのCSSより「あと」に読み込む（同じ詳細度のとき、あとのものが勝つため）。
 import './base.css'
 import './new/login.css'
+import './new/app.css'
 import './new/dialog.css'

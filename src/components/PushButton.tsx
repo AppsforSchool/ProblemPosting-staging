@@ -16,9 +16,16 @@ import { useDialog } from '../ui/DialogProvider'
  */
 const RETRY_TEXT = '通知の登録をやり直す'
 
-export function PushButton({ defaultText = '通知をオンにする' }: { defaultText?: string }) {
+export function PushButton({
+	defaultText = '通知をオンにする',
+	initiallyVisible = true,
+}: {
+	defaultText?: string
+	/** 最初に見せるか。問題投稿の既存は、購読の状態を確認し終えるまで隠している（display: none）。 */
+	initiallyVisible?: boolean
+}) {
 	const dialog = useDialog()
-	const [visible, setVisible] = useState(true)
+	const [visible, setVisible] = useState(initiallyVisible)
 	const [label, setLabel] = useState(defaultText)
 	const [disabled, setDisabled] = useState(false)
 

@@ -1,7 +1,8 @@
-import { Navigate, Route, Routes } from 'react-router-dom'
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { RequireAuth } from './auth/RequireAuth'
 import { PerfRouteWatcher } from './components/PerfRouteWatcher'
-import HomePlaceholderPage from './pages/HomePlaceholderPage'
+import { parseHomeRoute } from './lib/homeRoute'
+import HomePage from './pages/HomePage'
 import LoginPage from './pages/LoginPage'
 import NotFoundPage from './pages/NotFoundPage'
 
@@ -10,32 +11,28 @@ import NotFoundPage from './pages/NotFoundPage'
 //   app.html#<ID> → #/open/<ID>（問題集か暗記カードかを調べて、#/books/<ID> か #/cards/<ID> へ）
 //   make.html・makeCard.html → #/books/new・#/cards/new  /  edit.html?id= → #/books/<ID>/edit  ほか
 //   旧URLは、public/ の小さなリダイレクト用ファイルが、新しいルートに変換する。
-//   ★ 3aの途中：ホーム（#/books・#/cards）は、仮の画面。以降の段階で、順に、本物に置き換える。
+//
+// ★ ホームの画面（#/books・#/cards・#/books/<ID>・#/cards/<ID>・#/open/<ID>）は、<Routes> の外で判定する。
+//   カードをタップして、モーダルを開く（#/books/<ID> に移る）とき、ホームの画面を作り直さない（一覧のデータ・絞り込みを保つ）ため。
+//   ルートごとに別の <Route> にすると、ルーターの内部の作りによっては、画面が作り直されて、一覧を取り直してしまう。
+//   ★ 3a-②の時点：作成・編集・解答・ライブの画面は、まだ無い（次の段階以降）。それらのパスは「見つかりません」になる。
 export default function App() {
+	const location = useLocation()
+	const home = parseHomeRoute(location.pathname)
 	return (
 		<>
 			<PerfRouteWatcher />
-			<Routes>
-				<Route path="/login" element={<LoginPage />} />
-				<Route path="/" element={<Navigate to="/books" replace />} />
-				<Route
-					path="/books"
-					element={
-						<RequireAuth page="login">
-							<HomePlaceholderPage />
-						</RequireAuth>
-					}
-				/>
-				<Route
-					path="/cards"
-					element={
-						<RequireAuth page="login">
-							<HomePlaceholderPage />
-						</RequireAuth>
-					}
-				/>
-				<Route path="*" element={<NotFoundPage />} />
-			</Routes>
+			{home ? (
+				<RequireAuth page="app">
+					<HomePage route={home} />
+				</RequireAuth>
+			) : (
+				<Routes>
+					<Route path="/login" element={<LoginPage />} />
+					<Route path="/" element={<Navigate to="/books" replace />} />
+					<Route path="*" element={<NotFoundPage />} />
+				</Routes>
+			)}
 		</>
 	)
 }

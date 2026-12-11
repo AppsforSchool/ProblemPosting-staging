@@ -1,6 +1,6 @@
 # 問題投稿 SPA移行 — 現在地（会話をまたいで引き継ぐための記録）
 
-最終更新：フェーズ3a-①（土台・ログイン画面）
+最終更新：フェーズ3a-②（ホームの一覧・ドロワー・プロフィール・ユーザー一覧・通知・共有リンクの変換）
 
 ## 方針（確定）
 | 項目 | 決定 |
@@ -61,8 +61,8 @@
 | --- | --- | --- |
 | 3前 | コードの調査、確認チェックリスト、ルートの確定、バックアップ、検証用リポジトリ | **完了** |
 | 3a-① | 土台（Vite+React+TS、`firebase.ts`＋`rtdb`、認証、ダイアログ、読み込み画面と進捗、診断・計測、通知の部品）、**ログイン画面**、CSSの限定、公開設定、`app.html`・`404.html` の変換 | **完了（このzip）**。ブラウザ検証済み。**あなたの環境での動作確認は、これから** |
-| 3a-② | ホームの一覧（`app.css`）、ドロワー、プロフィール、ユーザー一覧、通知ボタン、`#/open/:id`、ログアウト | 未着手 |
-| 3a-③ | 出題設定のモーダル、共有、感想、解いた人、ライブの募集・参加 | 未着手 |
+| 3a-② | ホームの一覧、並べ替え・絞り込み、募集中の表示（RTDB）、ドロワー、プロフィール、ユーザー一覧、「解いた人」、通知の初期化、`#/open/:id`、ログアウト | **完了（このzip）**。ブラウザ検証済み。**あなたの環境での動作確認は、これから** |
+| 3a-③ | 出題設定のモーダル（`#/books/:id`・`#/cards/:id` に接続）、問題集の共有、感想、募集コメント、ライブの募集・参加 | 未着手 |
 | 3b | 解答（`answer`・`answerCard`）、お気に入り、AI採点（Gemini） | 未着手 |
 | 3c | 作成・編集（問題集・暗記カード）、JSON、下書きバックアップ、削除 | 未着手 |
 | 3d | ライブ（主催者・参加者、RTDB、時刻補正、音） | 未着手 |
@@ -82,7 +82,6 @@
 | 通知の部品 | `lib/push.ts`（`startPush`・`logoutPush`・`sendPushToUsers`・`getAllOtherUserIds`・`sendPushToAllOthers`）、`components/PushButton.tsx` |
 | 診断・計測 | `lib/perf.ts`、`lib/diag.ts`、`lib/recover.ts`、`lib/statusBadge.ts`（`#live-header` にも対応）、`components/PerfRouteWatcher.tsx` |
 | 旧URLの変換 | `public/app.html`（`#books`・`#cards`・`#<ID>` → 新ルート。検索パラメータは引き継ぐ）、`public/404.html` |
-| 仮のホーム | `pages/HomePlaceholderPage.tsx`（**3a-②で、本物に置き換える**） |
 
 ### 既存との違い（意図したもの）
 - 診断の「通信方式」の表示は、`long`（固定）と出す。
@@ -100,3 +99,27 @@
 1. `npm install`（初回のみ。`package-lock.json` ができる）→ `npm run typecheck` → `npm run build`。
 2. 検証用リポジトリに、コミット → プッシュ → Actionsが緑になるのを待つ。
 3. 検証用のURLで、`ProblemPosting_確認チェックリスト_現行版.md` の、該当する項目を確認する（`Ctrl` + `Shift` + `R`）。
+
+## 3a-②で作った部品
+| 部品 | 場所 |
+| --- | --- |
+| ホームの画面 | `pages/HomePage.tsx`（既存の `app.html` + `appScript.js`）。ドロワー・シェア・並べ替え・絞り込み・ログアウト・プロフィール・ユーザー一覧・「解いた人」 |
+| ホームの判定（ルート） | `lib/homeRoute.ts`（`parseHomeRoute`）。**`App.tsx` で、`<Routes>` の外で判定する**（ホームの画面を、ルートが変わっても作り直さないため） |
+| データの取得・募集中の監視 | `features/home/useHomeData.ts`（既存の `onAuthStateChanged` の中身、`attachLiveSessionsListener` など。読み込みの順序・並行取得・`hedged` は、既存と同じ） |
+| データの形・並べ方・絞り込み | `features/home/homeData.ts`（既存の `bookCache` / `deckCache` の配列に、名前を付けた。`[0]`=title … `[10]`=isPrivate） |
+| カード・吹き出し・「解いた人」 | `features/home/ContentCards.tsx`（HTML構造・クラスは既存と同じ） |
+| 「解いた人」のモーダル・ユーザー一覧（管理者） | `features/home/SolvedModal.tsx`、`features/home/UserListModal.tsx` |
+| プロフィール | `features/ProfileModal.tsx`（`name`・`profileText`・`imageUrl` だけを `merge` で保存。**変更の通知は送らない**＝既存どおり） |
+| ユーザーのキャッシュ・アバター・画像アップロード・日付 | `lib/userCache.ts`、`components/Avatar.tsx`、`lib/imageUpload.ts`、`lib/dateFormat.ts` |
+| 想定外のエラーをアラートで表示 | `lib/errorAlerts.ts`（既存は、ホームとライブの2画面だけ。**その画面にいる間だけ**登録し、離れると外す） |
+| CSS | `styles/new/app.css` ← `appStyle.css`（書き換えなし） |
+
+### 3a-②の既存との違い（意図したもの）
+- **ログアウトの「ログアウトしました。」のアラート**：既存は、ホームの上に出て、OKでログイン画面へ移る。新サイトは、ログアウトで、ログイン状態が変わるため、**ログイン画面の上に出る**（OKで閉じる）。見える文言と、OKを押す必要があることは、同じ。
+- **ホームのカードをタップ**：アドレスが `#/books/<ID>`（暗記カードは `#/cards/<ID>`）になる。**出題設定のモーダルは、3a-③で接続する**（今は、アドレスが変わるだけ）。
+- **「問題集を作成」「暗記カードを作成」**：作成の画面は3cで作る。それまでは、タップすると、「指定されたページは見つかりませんでした。」のアラートが出る。
+- **ユーザーのアイコンの読み込み状況の数え方**：既存は、絞り込みで隠れるカードのアイコンも数えていた。新サイトは、表示されるカードだけを数える（最初は、絞り込みがないので、同じ）。
+- 一覧の作り直し：既存は、絞り込み・並べ替え・募集の変化のたびに、一覧を作り直していた。新サイトも、そのたびに、カードを作り直す（強調の光の動きが、同じ条件で出るため）。
+
+### 3a-②の確認の観点（チェックリストの該当）
+`ProblemPosting_確認チェックリスト_現行版.md` の、2.（ホーム:一覧）と、5.（ドロワー・プロフィール・ユーザー一覧）、4.のうち「募集中の表示」だけ。出題設定・募集の開始・参加（3.の後半・4.の操作）は、3a-③。
