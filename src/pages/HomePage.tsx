@@ -4,8 +4,12 @@ import { useAuth } from '../auth/AuthProvider'
 import { LoadingOverlay } from '../components/LoadingOverlay'
 import { PageShell } from '../components/PageShell'
 import { PushButton } from '../components/PushButton'
+import { BookShareModal } from '../features/home/BookShareModal'
 import { ContentCard, MakeCardButton } from '../features/home/ContentCards'
-import { matchesFilters, sortEntries, type SortOrder } from '../features/home/homeData'
+import { matchesFilters, sortEntries, type LiveSession, type SortOrder } from '../features/home/homeData'
+import { ImpressionEditModal, ImpressionsModal, type ImpressionEditTarget, type ImpressionsTarget } from '../features/home/ImpressionModals'
+import { RecruitStartModal } from '../features/home/RecruitStartModal'
+import { SettingModal, type SettingModalData } from '../features/home/SettingModal'
 import { SolvedModal, type SolvedTarget } from '../features/home/SolvedModal'
 import { UserListModal } from '../features/home/UserListModal'
 import { useHomeData, type HomeMe } from '../features/home/useHomeData'
@@ -22,8 +26,8 @@ import { useDialog } from '../ui/DialogProvider'
 // ★ ホーム（問題集・暗記カードの一覧）。既存の app.html + appScript.js と同じHTML構造・同じ挙動。
 //   ・ログイン状態の確定 → 通知の初期化（並行）→ 自分の情報・問題集・暗記カード・全ユーザーを同時に取得 → 一覧を作って、読み込み画面を閉じる。
 //   ・「問題集」「暗記カード」の切り替えは、アドレス（#/books・#/cards）に反映する（既存の #books・#cards）。
-//   ・カードをタップすると、#/books/<ID>（暗記カードは #/cards/<ID>）に移り、出題設定のモーダルを開く。
-//     ★ 3a-②の時点では、出題設定のモーダルは、まだ接続していない（3a-③）。アドレスだけが変わる。
+//   ・カードをタップすると、#/books/<ID>（暗記カードは #/cards/<ID>）に移り、出題設定のモーダルを開く。モーダルを閉じると、#/books（#/cards）に置き換える。
+//     戻るボタンでも、モーダルが閉じる（アドレスが、モーダルの開閉そのもの）。既存は、戻るボタンでは閉じなかった（唯一の、意図した違い）。
 //   ・ルートが変わっても、この画面は作り直さない（App.tsx で、<Routes> の外に置いている）。一覧のデータ・絞り込みを保つため。
 
 export default function HomePage({ route }: { route: HomeRoute }) {
@@ -53,6 +57,11 @@ export default function HomePage({ route }: { route: HomeRoute }) {
 	const [solvedTarget, setSolvedTarget] = useState<SolvedTarget | null>(null)
 	const [userListToken, setUserListToken] = useState(0)
 	const userListCounter = useRef(0)
+	const [recruitOpen, setRecruitOpen] = useState(false)
+	const [shareBookId, setShareBookId] = useState<string | null>(null)
+	const [impressionsTarget, setImpressionsTarget] = useState<ImpressionsTarget | null>(null)
+	const [impressionEditTarget, setImpressionEditTarget] = useState<ImpressionEditTarget | null>(null)
+	const impressionsCounter = useRef(0)
 
 	// ---- 絞り込み（既存の select の値。ページを開くたびに、初期値から） ----
 	const [subjectFilter, setSubjectFilter] = useState('all')
@@ -112,7 +121,26 @@ export default function HomePage({ route }: { route: HomeRoute }) {
 			const other = route.type === 'books' ? isDeck : isBook
 			navigate(other ? homePath(route.type === 'books' ? 'cards' : 'books', id) : homePath('books'), { replace: true })
 		}
-	}, [ready, route, books, decks, navigate])
+		// ★ rebuild.epoch：募集の終了で、他人の非公開の問題集が一覧から消えたとき、開いたままのモーダルを閉じる（既存と同じ）
+	}, [ready, route, books, decks, navigate, rebuild.epoch])
+
+	// ---- 出題設定のモーダル（アドレスが #/books/<ID>・#/cards/<ID> のとき、開く） ----
+	const settingData: SettingModalData | null = (() => {
+		if (!ready || route.kind !== 'modal') return null
+		const cache = route.type === 'cards' ? decks.current : books.current
+		const entry = cache[route.id]
+		if (!entry) return null
+		return { type: route.type, id: route.id, entry, session: route.type === 'books' ? live.current[route.id] : undefined }
+	})()
+	// モーダルが閉じたら、その上に開いていた、募集開始・共有・感想のモーダルも閉じる（戻るボタンで閉じたときのため）
+	const settingOpen = !!settingData
+	useEffect(() => {
+		if (settingOpen) return
+		setRecruitOpen(false)
+		setShareBookId(null)
+		setImpressionsTarget(null)
+		setImpressionEditTarget(null)
+	}, [settingOpen])
 
 	// ---- 操作 ----
 	const closeDrawer = () => setDrawerOpen(false)
@@ -144,6 +172,22 @@ export default function HomePage({ route }: { route: HomeRoute }) {
 			const cache = kind === 'card' ? decks.current : books.current
 			setSolvedTarget({ title: '解いた人', userIds: (cache[id] && cache[id].solvedBy) || [], emptyMessage: 'まだ誰も解いていません' })
 		}
+	}
+
+	const closeSettingModal = () => {
+		// 既存の resetHashToCurrentType（履歴を増やさず、一覧のアドレスに置き換える）
+		navigate(homePath(type), { replace: true })
+	}
+
+	const openImpressions = (id: string, kind: 'book' | 'card') => {
+		impressionsCounter.current += 1
+		setImpressionsTarget({ id, type: kind, token: impressionsCounter.current })
+	}
+
+	/** 募集を開始できたとき：すぐ一覧・モーダルに反映する（既存の liveSessionsCache への代入と、handleFilterChange）。 */
+	const handleRecruitStarted = (bookId: string, session: LiveSession) => {
+		live.current[bookId] = session
+		requestRebuild()
 	}
 
 	const changeFilter = (apply: () => void) => {
@@ -182,7 +226,49 @@ export default function HomePage({ route }: { route: HomeRoute }) {
 				</div>
 			</div>
 
-			{/* 出題設定・募集・共有・感想などのモーダルは、3a-③で、ここに追加する（既存の app.html と同じ順序） */}
+			{/* ★ モーダルの順序は、既存の app.html と同じ（あとのものが、上に重なる） */}
+			<SettingModal
+				data={settingData}
+				myUserId={myUserId}
+				meIsAdmin={meIsAdmin}
+				tracker={userIconTracker}
+				onClose={closeSettingModal}
+				onOpenProfile={(userId) => openProfile(userId)}
+				onOpenSolved={(isWaiting) => settingData && openSolved(settingData.id, settingData.type === 'cards' ? 'card' : 'book', isWaiting)}
+				onShare={() => settingData && setShareBookId(settingData.id)}
+				onViewImpressions={() => settingData && openImpressions(settingData.id, settingData.type === 'cards' ? 'card' : 'book')}
+				onOpenRecruitStart={() => setRecruitOpen(true)}
+			/>
+
+			<RecruitStartModal
+				open={recruitOpen && !!settingData}
+				bookId={settingData ? settingData.id : ''}
+				entry={settingData ? settingData.entry : null}
+				myUserId={myUserId}
+				meIsAdmin={meIsAdmin}
+				onClose={() => setRecruitOpen(false)}
+				onStarted={handleRecruitStarted}
+			/>
+
+			<BookShareModal bookId={shareBookId} onClose={() => setShareBookId(null)} />
+
+			<ImpressionsModal
+				target={impressionsTarget}
+				myUserId={myUserId}
+				meIsAdmin={meIsAdmin}
+				onClose={() => setImpressionsTarget(null)}
+				onOpenProfile={(userId) => openProfile(userId)}
+				onEdit={(userId, text) => {
+					if (!impressionsTarget) return
+					setImpressionEditTarget({ id: impressionsTarget.id, type: impressionsTarget.type, userId, text, token: impressionsTarget.token })
+				}}
+			/>
+
+			<ImpressionEditModal
+				target={impressionEditTarget}
+				onClose={() => setImpressionEditTarget(null)}
+				onSaved={(saved) => openImpressions(saved.id, saved.type)}
+			/>
 
 			<SolvedModal target={solvedTarget} onClose={() => setSolvedTarget(null)} onOpenProfile={(userId) => openProfile(userId)} />
 

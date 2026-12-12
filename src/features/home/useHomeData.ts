@@ -23,6 +23,7 @@ import { startPush } from '../../lib/push'
 import type { ImageGroupTracker } from '../../lib/statusBadge'
 import { getUserCache, hasActivePrize, resetUserCache, setUserCache, toMillisOrNull } from '../../lib/userCache'
 import type { DialogOptions } from '../../ui/DialogProvider'
+import { ensureUserCached } from './ensureUserCached'
 import { isActiveSessionStatus, parseBook, parseDeck, type ContentCache, type LiveSession } from './homeData'
 
 // ★ ホームの一覧のデータ（既存の appScript.js の、onAuthStateChanged の中身・loadProblemBooks・loadCardDecks・
@@ -51,8 +52,6 @@ interface Args {
 	onMe: (me: HomeMe) => void
 	/** 一覧の最初の表示が済んだとき（既存の finishLoading を呼ぶ位置）。 */
 	onFinished: (info: { isAdmin: boolean }) => void
-	/** 募集の状況が変わったとき（モーダルを開いたまま反映するため。3a-③で使う）。 */
-	onSessionUpdate?: (bookId: string) => void
 }
 
 export interface HomeData {
@@ -71,25 +70,7 @@ export interface HomeData {
 //   一度表示されれば、直後に updateLastChecked() で最終確認時刻が更新されるため、次回以降は表示されない。
 const NOTICE_CUTOFF_MS = new Date(2026, 8, 1, 0, 0, 0).getTime() // 2026/09/01 0:00
 
-/** ユーザー情報がキャッシュになければ、個別に取得する（既存の ensureUserCached。一括取得に含まれなかった人・あとから現れた人用）。 */
-async function ensureUserCached(userId: string): Promise<void> {
-	if (getUserCache(userId)) return
-	const userSnapshot = await hedged(() => getDoc(doc(db, 'users_random', userId)))
-	if (userSnapshot.exists()) {
-		const userData = userSnapshot.data() as Record<string, unknown>
-		setUserCache(userId, {
-			name: (userData.name as string) || '名前未設定',
-			isAdmin: (userData.isAdmin as boolean) || false,
-			imageUrl: (userData.imageUrl as string) || '',
-			profileText: (userData.profileText as string) || '',
-			prizeGrantedAt: userData.prizeGrantedAt,
-		})
-	} else {
-		setUserCache(userId, { name: '不明なユーザー', isAdmin: false, imageUrl: '', profileText: '', prizeGrantedAt: null })
-	}
-}
-
-export function useHomeData({ myUserId, stage, userIconTracker, alert, onMe, onFinished, onSessionUpdate }: Args): HomeData {
+export function useHomeData({ myUserId, stage, userIconTracker, alert, onMe, onFinished }: Args): HomeData {
 	const [ready, setReady] = useState(false)
 	const [meIsAdmin, setMeIsAdmin] = useState(false)
 	const [rebuild, setRebuild] = useState<Rebuild>({ epoch: 0, animate: null })
@@ -100,8 +81,8 @@ export function useHomeData({ myUserId, stage, userIconTracker, alert, onMe, onF
 	const meIsAdminRef = useRef(false)
 
 	// 最新の関数を、effect の中から呼ぶための参照（effect の条件に入れて、読み込みをやり直さないため）
-	const latest = useRef({ stage, userIconTracker, alert, onMe, onFinished, onSessionUpdate })
-	latest.current = { stage, userIconTracker, alert, onMe, onFinished, onSessionUpdate }
+	const latest = useRef({ stage, userIconTracker, alert, onMe, onFinished })
+	latest.current = { stage, userIconTracker, alert, onMe, onFinished }
 
 	const requestRebuild = useCallback((animate?: string | Set<string> | null) => {
 		setRebuild((r) => ({ epoch: r.epoch + 1, animate: animate ?? null }))
@@ -301,7 +282,6 @@ export function useHomeData({ myUserId, stage, userIconTracker, alert, onMe, onF
 				if (isActive) {
 					await fetchAndAddBookToCache(bookId)
 					requestRebuildSafe(highlightBookId)
-					latest.current.onSessionUpdate?.(bookId)
 				}
 				return
 			}
@@ -312,9 +292,10 @@ export function useHomeData({ myUserId, stage, userIconTracker, alert, onMe, onF
 				if (book.isPrivate && !isMakerOrAdmin) delete books.current[bookId]
 			}
 
+			// ★ 問題集モーダルを開いている最中に募集開始/終了などが起きても、開いたままリアルタイムで反映する。
+			//   モーダルは、一覧と同じデータ（books・live）から、作り直しの合図（rebuild）のたびに描き直すので、ここで合図を出すだけでよい。
+			//   他人の非公開の問題集が募集終了して見えなくなった場合は、開いたままのモーダルを閉じる（HomePage 側で、アドレスを一覧に置き換える）
 			requestRebuildSafe(highlightBookId)
-			// ★ 問題集モーダルを開いている最中に募集開始/終了などが起きても、開いたままリアルタイムで反映する（3a-③）
-			latest.current.onSessionUpdate?.(bookId)
 		}
 
 		const sessionsRef = rtdbRef(rtdb, 'liveSessions')

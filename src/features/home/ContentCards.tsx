@@ -8,7 +8,7 @@ import { GRADE_NAMES, SUBJECT_NAMES, type ContentEntry, type LiveSession } from 
 // ★ 一覧のカード（既存の appScript.js の makeDisplayBooks / makeDisplayCards / buildRecruitBubble / buildSolvedByArea / buildDatesArea と、同じHTML構造・クラス）。
 
 /** スタックのアイコン（既存の STACK_ICON_SVG）。 */
-function StackIcon() {
+export function StackIcon() {
 	return (
 		<svg viewBox="0 0 16 16" fill="currentColor" xmlns="http://www.w3.org/2000/svg">
 			<rect x="3" y="1" width="11" height="8" rx="1.4" opacity="0.45"></rect>
