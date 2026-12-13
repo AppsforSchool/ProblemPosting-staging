@@ -17,6 +17,7 @@ import {
 	serverTimestamp,
 	setDoc,
 } from '../../firebase'
+import type { MeInfo } from '../../components/AppFrame'
 import type { LoadingStage } from '../../lib/loadingStage'
 import { perfMark, perfNote } from '../../lib/perf'
 import { startPush } from '../../lib/push'
@@ -31,12 +32,8 @@ import { isActiveSessionStatus, parseBook, parseDeck, type ContentCache, type Li
 //   既存は、モジュールの変数（bookCache など）を直接書き換えて、そのたびに一覧を作り直していた。
 //   ここでは、同じ変数を ref に持ち、「作り直して」の合図（rebuild の epoch）を出す。画面は、その合図ごとに、一覧を作り直す。
 
-/** 自分の情報（ドロワーの表示に使う）。 */
-export interface HomeMe {
-	name: string
-	isAdmin: boolean
-	nameClass: '' | 'admin' | 'prize'
-}
+/** 自分の情報（ドロワーの表示に使う）。共通の枠（components/AppFrame.tsx）の型を、そのまま使う。 */
+export type HomeMe = MeInfo
 
 /** 一覧を作り直す合図。animate のカードは、強調の動き（just-started-card）が付く。 */
 export interface Rebuild {

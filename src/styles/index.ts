@@ -6,4 +6,5 @@
 import './base.css'
 import './new/login.css'
 import './new/app.css'
+import './new/answer.css'
 import './new/dialog.css'
