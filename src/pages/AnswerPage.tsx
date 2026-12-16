@@ -6,6 +6,7 @@ import { LoadingOverlay } from '../components/LoadingOverlay'
 import { PageShell } from '../components/PageShell'
 import { isSameIndexSet, currentYearMonth, parseProblems, shuffleArray, type FavoriteEntry, type Problem } from '../features/answer/answerData'
 import { gradeDescriptiveAnswer } from '../features/answer/gemini'
+import { ImpressionWriteModal } from '../features/answer/ImpressionWriteModal'
 import { arrayRemove, arrayUnion, collection, db, doc, getDoc, getDocs, hedged, increment, orderBy, query, serverTimestamp, setDoc, updateDoc } from '../firebase'
 import { runFirestoreDiagnostics } from '../lib/diag'
 import { useLoadingStage } from '../lib/loadingStage'
@@ -87,16 +88,16 @@ export default function AnswerPage() {
 	const [answered, setAnswered] = useState(false) // 解答のモーダルを出したあと（「答える」「スキップ」の列を隠す）
 	const [modalOpen, setModalOpen] = useState(false)
 	const [lastResult, setLastResult] = useState<AnswerResult | null>(null)
+	// ★ 追加（ユーザーの指示）：採点中に、どのモデルで試しているかを出す
+	const [gradingProgress, setGradingProgress] = useState<{ model: string; attempt: number; total: number } | null>(null)
 	const [favorited, setFavorited] = useState(false)
 	const [favText, setFavText] = useState('☆ お気に入りに追加')
 	const [favDisabled, setFavDisabled] = useState(false)
 
 	// ---- 結果・感想 ----
 	const [resultOpen, setResultOpen] = useState(false)
-	const [impressionOpen, setImpressionOpen] = useState(false)
-	const [impressionText, setImpressionText] = useState('')
-	const [impressionLoading, setImpressionLoading] = useState(false)
-	const [impressionSaving, setImpressionSaving] = useState(false)
+	const [impressionToken, setImpressionToken] = useState(0)
+	const impressionCounter = useRef(0)
 
 	// ---- 問題の切り替え（既存の nextProblem） ----
 	const showProblem = useCallback(
@@ -282,6 +283,7 @@ export default function AnswerPage() {
 	const runDescriptiveGrading = async (submittedText: string) => {
 		if (!problem) return
 		lastDescriptiveSubmission.current = submittedText
+		setGradingProgress(null)
 		openResult({ kind: 'desc', phase: 'grading' })
 		try {
 			const result = await gradeDescriptiveAnswer({
@@ -290,6 +292,7 @@ export default function AnswerPage() {
 				gradingCriteria: problem.gradingCriteria,
 				submittedText,
 				imageUrl: problem.imageUrl,
+				onAttempt: (model, attempt, total) => setGradingProgress({ model, attempt, total }),
 			})
 			// 6/10点以上を「正解」扱いとして、結果画面の正解数にカウントする（あくまで、目安の合格ライン）
 			if (result.score >= 6) correctCount.current++
@@ -418,34 +421,10 @@ export default function AnswerPage() {
 		}
 	}
 
-	// ---- 感想 ----
-	const openImpressionModal = async () => {
-		setImpressionText('')
-		setImpressionLoading(true)
-		setImpressionOpen(true)
-		try {
-			const bookSnap = await getDoc(doc(db, 'ProblemPosting', 'books', 'data', bookId))
-			const impressions = ((bookSnap.exists() && (bookSnap.data() as { impressions?: Record<string, string> }).impressions) || {}) as Record<string, string>
-			setImpressionText(impressions[myUserId] || '')
-		} catch (error) {
-			console.error('感想の取得エラー:', error)
-		} finally {
-			setImpressionLoading(false)
-		}
-	}
-	const saveImpression = async () => {
-		const text = impressionText.trim()
-		setImpressionSaving(true)
-		try {
-			await updateDoc(doc(db, 'ProblemPosting', 'books', 'data', bookId), { [`impressions.${myUserId}`]: text })
-			await dialog.alert('感想を保存しました。')
-			setImpressionOpen(false)
-		} catch (error) {
-			console.error('感想の保存エラー:', error)
-			await dialog.alert('感想の保存に失敗しました。\n' + error)
-		} finally {
-			setImpressionSaving(false)
-		}
+	// ---- 感想（モーダルは、暗記カードの学習の画面と共通） ----
+	const openImpressionModal = () => {
+		impressionCounter.current += 1
+		setImpressionToken(impressionCounter.current)
 	}
 
 	const goHome = () => navigate('/books') // 既存は ./app.html（ハッシュなし＝問題集の一覧）
@@ -486,6 +465,7 @@ export default function AnswerPage() {
 				me={me}
 				meIsAdmin={meIsAdmin}
 				headerTitle="問題投稿"
+				drawerProfileStartsInEditMode={false}
 				modals={() => (
 					<>
 						<div id="answer-modal" className={'modal-overlay' + (modalOpen ? '' : ' hidden')}>
@@ -506,6 +486,14 @@ export default function AnswerPage() {
 								<div id="grading-status-area" className={'grading-status-area' + (modalView && modalView.statusVisible ? '' : ' hidden')}>
 									<p id="grading-status-text" className="grading-status-text">
 										採点中...
+									</p>
+									{/* ★ 追加（ユーザーの指示）：どのモデルで試しているか。既存のCSSの .grading-model-text（小さな補足の文字）を流用する */}
+									<p
+										id="grading-progress-text"
+										className={'grading-model-text' + (gradingProgress ? '' : ' hidden')}
+										style={{ marginTop: '0.4rem', marginBottom: 0 }}
+									>
+										{gradingProgress ? `${gradingProgress.model} で試行中...（${gradingProgress.attempt}/${gradingProgress.total}）` : ''}
 									</p>
 								</div>
 
@@ -565,7 +553,7 @@ export default function AnswerPage() {
 								<p id="result-score-text" className="result-score-text">
 									{`${correctCount.current} / ${problems.length} 問正解`}
 								</p>
-								<button id="write-impression-button" className="secondary-next-button" onClick={() => void openImpressionModal()}>
+								<button id="write-impression-button" className="secondary-next-button" onClick={openImpressionModal}>
 									感想を書く
 								</button>
 								<button id="result-home-button" className="answer-next-button" onClick={goHome}>
@@ -574,27 +562,14 @@ export default function AnswerPage() {
 							</div>
 						</div>
 
-						<div id="impression-modal" className={'modal-overlay top-sheet' + (impressionOpen ? '' : ' hidden')}>
-							<div className="modal-content top-sheet-content">
-								<div className="modal-header">
-									<p className="title">感想を書く</p>
-									<span id="impression-modal-close" className="close-button" onClick={() => setImpressionOpen(false)}>
-										&times;
-									</span>
-								</div>
-								<textarea
-									id="impression-input"
-									rows={5}
-									placeholder="この問題集の感想を書いてみましょう"
-									value={impressionText}
-									disabled={impressionLoading}
-									onChange={(e) => setImpressionText(e.target.value)}
-								></textarea>
-								<button id="impression-save-button" className="answer-next-button" disabled={impressionSaving} onClick={() => void saveImpression()}>
-									{impressionSaving ? '保存中...' : '保存する'}
-								</button>
-							</div>
-						</div>
+						<ImpressionWriteModal
+							token={impressionToken}
+							onClose={() => setImpressionToken(0)}
+							collectionName="books"
+							contentId={bookId}
+							myUserId={myUserId}
+							placeholder="この問題集の感想を書いてみましょう"
+						/>
 					</>
 				)}
 			>

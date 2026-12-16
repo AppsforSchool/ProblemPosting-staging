@@ -12,6 +12,9 @@ import { PushButton } from './PushButton'
 //   HTML構造・ID・クラス・要素の並び順は、既存と同じ。**あとに書いた要素が上に重なる**ので、順序も同じにしている：
 //     シェア → （ページ固有のモーダル）→ ユーザー一覧 → プロフィール → ドロワー → ヘッダー → （本文 <main>）
 //   ※ 作成・編集の画面には、この枠は、ない（既存も、ない）。
+//   画面ごとの違い（既存のHTML・スクリプトが、画面ごとに違う）：
+//     ・暗記カードの学習の画面には、シェアのボタンとモーダルが、ない（hideShare）。
+//     ・ドロワーの「プロフィールを編集」は、ホームでは、編集の状態で開く。解答の2画面（問題集・暗記カード）では、閲覧の状態で開く（drawerProfileStartsInEditMode）。
 
 /** 自分の情報（ドロワーの表示に使う）。 */
 export interface MeInfo {
@@ -36,9 +39,13 @@ interface Props {
 	modals?: (api: AppFrameApi) => ReactNode
 	/** 本文（`<main>`）。 */
 	children: (api: AppFrameApi) => ReactNode
+	/** シェアのボタンとモーダルを出さない（暗記カードの学習の画面）。 */
+	hideShare?: boolean
+	/** ドロワーの「プロフィールを編集」で、プロフィールを、編集の状態で開く（ホーム）。false なら、閲覧の状態で開く（解答の2画面）。 */
+	drawerProfileStartsInEditMode?: boolean
 }
 
-export function AppFrame({ myUserId, me, meIsAdmin, headerTitle, modals, children }: Props) {
+export function AppFrame({ myUserId, me, meIsAdmin, headerTitle, modals, children, hideShare = false, drawerProfileStartsInEditMode = true }: Props) {
 	const { logout } = useAuth()
 	const dialog = useDialog()
 
@@ -77,17 +84,19 @@ export function AppFrame({ myUserId, me, meIsAdmin, headerTitle, modals, childre
 
 	return (
 		<>
-			<div id="share-modal" className={'modal-overlay' + (shareOpen ? '' : ' hidden')}>
-				<div className="modal-content">
-					<div className="modal-header">
-						<p className="title">シェア</p>
-						<span id="share-modal-close" className="close-button" onClick={() => setShareOpen(false)}>
-							&times;
-						</span>
+			{!hideShare && (
+				<div id="share-modal" className={'modal-overlay' + (shareOpen ? '' : ' hidden')}>
+					<div className="modal-content">
+						<div className="modal-header">
+							<p className="title">シェア</p>
+							<span id="share-modal-close" className="close-button" onClick={() => setShareOpen(false)}>
+								&times;
+							</span>
+						</div>
+						<img src={`${import.meta.env.BASE_URL}qrcode.png`} alt="QR Code" />
 					</div>
-					<img src={`${import.meta.env.BASE_URL}qrcode.png`} alt="QR Code" />
 				</div>
-			</div>
+			)}
 
 			{modals ? modals(api) : null}
 
@@ -132,7 +141,7 @@ export function AppFrame({ myUserId, me, meIsAdmin, headerTitle, modals, childre
 							style={{ marginBottom: '1rem' }}
 							onClick={() => {
 								closeDrawer()
-								openProfile(myUserId, true) // 自分のプロフィールを、編集モードで開く
+								openProfile(myUserId, drawerProfileStartsInEditMode) // ホーム：編集の状態で開く／解答の画面：閲覧の状態で開く
 							}}
 						>
 							プロフィールを編集
@@ -160,9 +169,11 @@ export function AppFrame({ myUserId, me, meIsAdmin, headerTitle, modals, childre
 			<header id="app-header">
 				<div id="title-area">
 					<p id="header-title">{headerTitle}</p>
-					<button id="share-modal-btn" onClick={() => setShareOpen(true)}>
-						シェア
-					</button>
+					{!hideShare && (
+						<button id="share-modal-btn" onClick={() => setShareOpen(true)}>
+							シェア
+						</button>
+					)}
 				</div>
 
 				<div id="user-data">

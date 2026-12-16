@@ -5,6 +5,8 @@ import { db, doc, getDoc, hedged } from '../../firebase'
 //     あとで、キーを隠す Worker 経由に切り替えるときは、このファイルの中だけを変える（呼び出し側は変えない）。
 //   ・複数のモデルを候補として持ち、あるモデルで失敗したら、次のモデルを順に試す（1日の利用回数などの制限に備えて）。
 //   ・結果は、0〜10の整数の点数と、評価の理由。
+//   ・★ 追加（ユーザーの指示。既存にはない機能）：どのモデルで試しているかを、呼び出し側に知らせる（onAttempt）。
+//     採点中の画面に、「○○で試行中...」と出すため。採点の中身・順序・結果は、既存と同じ。
 
 /** 候補のモデル。廃止・変更されたときは、ここを更新する（既存の値のまま）。 */
 export const GEMINI_MODEL_CANDIDATES = ['gemini-3.6-flash', 'gemini-3.7-flash', 'gemini-3.5-flash', 'gemini-3.5-flash-lite']
@@ -53,12 +55,15 @@ export async function gradeDescriptiveAnswer({
 	gradingCriteria,
 	submittedText,
 	imageUrl,
+	onAttempt,
 }: {
 	problem: string
 	modelAnswer: string
 	gradingCriteria: string
 	submittedText: string
 	imageUrl: string
+	/** モデルを試す直前に呼ばれる（attempt は 1 から、total は候補の数）。 */
+	onAttempt?: (model: string, attempt: number, total: number) => void
 }): Promise<GradingResult> {
 	const apiKey = await getGeminiApiKey()
 
@@ -97,7 +102,9 @@ export async function gradeDescriptiveAnswer({
 
 	// ★ 候補モデルを順に試し、失敗したら次のモデルにフォールバックする
 	let lastError: unknown = null
-	for (const model of GEMINI_MODEL_CANDIDATES) {
+	for (let i = 0; i < GEMINI_MODEL_CANDIDATES.length; i++) {
+		const model = GEMINI_MODEL_CANDIDATES[i]
+		if (onAttempt) onAttempt(model, i + 1, GEMINI_MODEL_CANDIDATES.length)
 		try {
 			return await callGeminiForDescriptiveGrading(model, apiKey, parts)
 		} catch (error) {
