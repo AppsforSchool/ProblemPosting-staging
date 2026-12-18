@@ -6,6 +6,7 @@ import AnswerCardPage from './pages/AnswerCardPage'
 import AnswerPage from './pages/AnswerPage'
 import HomePage from './pages/HomePage'
 import LoginPage from './pages/LoginPage'
+import MakePage from './pages/MakePage'
 import NotFoundPage from './pages/NotFoundPage'
 
 // ★ ルート（合意済み）。旧URLとの対応：
@@ -17,7 +18,8 @@ import NotFoundPage from './pages/NotFoundPage'
 // ★ ホームの画面（#/books・#/cards・#/books/<ID>・#/cards/<ID>・#/open/<ID>）は、<Routes> の外で判定する。
 //   カードをタップして、モーダルを開く（#/books/<ID> に移る）とき、ホームの画面を作り直さない（一覧のデータ・絞り込みを保つ）ため。
 //   ルートごとに別の <Route> にすると、ルーターの内部の作りによっては、画面が作り直されて、一覧を取り直してしまう。
-//   ★ 3b-②の時点：作成・編集・ライブの画面は、まだ無い（次の段階以降）。それらのパスは「見つかりません」になる。
+//   ★ 3c-①の時点：問題集の作成（/books/new）まで作った。問題集の編集・暗記カードの作成・編集・ライブの画面は、まだ無い（次の段階以降）。
+//     それらのパスは「見つかりません」になる。
 export default function App() {
 	const location = useLocation()
 	const home = parseHomeRoute(location.pathname)
@@ -32,6 +34,14 @@ export default function App() {
 				<Routes>
 					<Route path="/login" element={<LoginPage />} />
 					<Route path="/" element={<Navigate to="/books" replace />} />
+					<Route
+						path="/books/new"
+						element={
+							<RequireAuth page="make" loadingText="Firebaseに接続しています｡">
+								<MakePage />
+							</RequireAuth>
+						}
+					/>
 					<Route
 						path="/cards/:id/answer"
 						element={
