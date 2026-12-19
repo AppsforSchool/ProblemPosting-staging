@@ -3,19 +3,19 @@ import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../auth/AuthProvider'
 import { LoadingOverlay } from '../components/LoadingOverlay'
 import { PageShell } from '../components/PageShell'
+import { createIdSource, newProblemDraft, validateProblems, type ProblemDraft } from '../features/editor/bookDraft'
 import {
-	collectProblemForExport,
-	createIdSource,
-	newProblemDraft,
-	problemFromPrefill,
-	validateProblems,
-	type ExportedProblem,
-	type ProblemDraft,
-} from '../features/editor/bookDraft'
-import { GRADE_OPTIONS, normalizeSelectValue, SUBJECT_OPTIONS } from '../features/editor/constants'
+	applyBackupSnapshot,
+	applyImportedBookJson,
+	checkImportedBookJson,
+	collectBackupSnapshot,
+	exportBookData,
+	initialBookForm,
+	type BookFormState,
+} from '../features/editor/bookForm'
+import { BookEditorForm } from '../features/editor/BookEditorForm'
 import { clearBackup, loadBackup, saveBackup, useDraftBackupScheduler } from '../features/editor/draftBackup'
 import { downloadJsonFile, safeFileName } from '../features/editor/jsonFile'
-import { ProblemCard } from '../features/editor/ProblemCard'
 import { addDoc, collection, db, doc, serverTimestamp, setDoc, writeBatch } from '../firebase'
 import { runFirestoreDiagnostics } from '../lib/diag'
 import { uploadImageToImgbb } from '../lib/imageUpload'
@@ -26,34 +26,12 @@ import { useDialog } from '../ui/DialogProvider'
 
 // ★ 問題集の作成（既存の make.html + makeScript.js）。ルートは #/books/new。
 //   ・共通の枠（ドロワー・プロフィールなど）は、ない（AppFrame は使わない）。
+//   ・入力フォームは、編集（EditPage）と共用（features/editor/BookEditorForm）。
 //   ・作業中の入力は、localStorage に自動保存（problemBookBackup_create）。次に開くと、復元するか聞く。作成に成功すると消す。
 //   ・作成：books/data に addDoc → writeBatch で problems を書く。公開で作ったときだけ、全員（自分以外）に通知。
 //   ・このページはユーザー文書を読まない（計測レポートも、管理者でないものとして扱う＝既存と同じ）。
 
 const BACKUP_KEY = 'problemBookBackup_create'
-
-interface MakeForm {
-	title: string
-	description: string
-	subjectId: string
-	gradeId: string
-	shuffleProblems: boolean
-	isPrivate: boolean
-	problems: ProblemDraft[]
-}
-
-/** 下書きの形（既存の collectBackupSnapshot）。タイトル・説明・教科・学年は、入力のまま（trimしない）、問題は trim 済み。 */
-function collectBackupSnapshot(f: MakeForm) {
-	return {
-		title: f.title,
-		description: f.description,
-		subjectId: f.subjectId,
-		gradeId: f.gradeId,
-		shuffleProblems: f.shuffleProblems,
-		isPrivate: f.isPrivate,
-		problems: f.problems.map(collectProblemForExport),
-	}
-}
 
 export default function MakePage() {
 	const { userId } = useAuth()
@@ -64,15 +42,7 @@ export default function MakePage() {
 	const { setStage } = stage
 
 	const ids = useRef(createIdSource())
-	const [form, setForm] = useState<MakeForm>(() => ({
-		title: '',
-		description: '',
-		subjectId: '0',
-		gradeId: '0',
-		shuffleProblems: false,
-		isPrivate: false,
-		problems: [newProblemDraft(ids.current)], // 最初は1問分の入力欄を用意しておく
-	}))
+	const [form, setForm] = useState<BookFormState>(() => initialBookForm(ids.current))
 	const formRef = useRef(form)
 	formRef.current = form
 
@@ -104,7 +74,7 @@ export default function MakePage() {
 		perfNotifyReportAvailable({ isAdmin: false, page: 'make.html（問題集の作成）', diagnostics: () => runFirestoreDiagnostics(myUserId) })
 	}, [myUserId, setStage])
 
-	// ---- 下書き（既存の checkForBackup / applyBackupSnapshot / 自動保存） ----
+	// ---- 下書き（既存の checkForBackup / 自動保存） ----
 	const backupChecked = useRef(false)
 	useEffect(() => {
 		if (backupChecked.current) return // 開発時の二重実行で、確認が2回出ないようにする
@@ -113,32 +83,15 @@ export default function MakePage() {
 			const data = loadBackup(BACKUP_KEY)
 			if (!data) return
 			if (await dialog.confirm('前回の作業データが残っています。復元しますか？')) {
-				applyBackupSnapshot(data)
+				// 形が違う問題で例外になる箇所は、状態を変える前に済ませる（applyBackupSnapshot の中）
+				const next = applyBackupSnapshot(formRef.current, data, ids.current)
+				setForm(next)
 			} else {
 				clearBackup(BACKUP_KEY)
 			}
 		})()
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [])
-
-	// eslint-disable-next-line @typescript-eslint/no-explicit-any
-	const applyBackupSnapshot = (data: any) => {
-		if (!data) return
-		// 問題の作成（形が違うと例外になる箇所は、既存と同じ）は、状態を変える前に済ませる
-		const problems = Array.isArray(data.problems) ? data.problems : []
-		const built: ProblemDraft[] | null = problems.length > 0 ? problems.map((p: unknown) => problemFromPrefill(p, ids.current)) : null
-		setForm((cur) => {
-			const next: MakeForm = { ...cur }
-			if (typeof data.title === 'string') next.title = data.title
-			if (typeof data.description === 'string') next.description = data.description
-			if (data.subjectId !== undefined) next.subjectId = normalizeSelectValue(data.subjectId, SUBJECT_OPTIONS)
-			if (data.gradeId !== undefined) next.gradeId = normalizeSelectValue(data.gradeId, GRADE_OPTIONS)
-			if (data.shuffleProblems !== undefined) next.shuffleProblems = !!data.shuffleProblems
-			next.isPrivate = !!data.isPrivate
-			if (built) next.problems = built
-			return next
-		})
-	}
 
 	// 入力欄の input / change のたびに、800ミリ秒後に、そのときの最新の内容を保存する
 	useDraftBackupScheduler(containerRef, () => saveBackup(BACKUP_KEY, collectBackupSnapshot(formRef.current)))
@@ -151,15 +104,7 @@ export default function MakePage() {
 
 	// ---- JSONの書き出し・読み込み（既存の handleExportJson / handleImportJsonFile / applyImportedBookJson） ----
 	const handleExportJson = () => {
-		const f = formRef.current
-		const data = {
-			title: f.title.trim(),
-			description: f.description.trim(),
-			subjectId: Number(f.subjectId) || 0,
-			gradeId: Number(f.gradeId) || 0,
-			shuffleProblems: f.shuffleProblems,
-			problems: f.problems.map(collectProblemForExport) as ExportedProblem[],
-		}
+		const data = exportBookData(formRef.current)
 		downloadJsonFile(data, safeFileName(data.title, 'problem-book'))
 	}
 
@@ -169,7 +114,7 @@ export default function MakePage() {
 		reader.onload = async (e) => {
 			try {
 				const data = JSON.parse(String(e.target?.result ?? ''))
-				await applyImportedBookJson(data)
+				await importBookJson(data)
 			} catch (error) {
 				console.error(error)
 				await dialog.alert('JSONの読み込みに失敗しました。ファイルの形式を確認してください。\n' + error)
@@ -181,28 +126,16 @@ export default function MakePage() {
 	}
 
 	// eslint-disable-next-line @typescript-eslint/no-explicit-any
-	const applyImportedBookJson = async (data: any) => {
-		if (!data || typeof data !== 'object') {
-			await dialog.alert('JSONの形式が正しくありません。')
+	const importBookJson = async (data: any) => {
+		const checked = checkImportedBookJson(data)
+		if ('error' in checked) {
+			await dialog.alert(checked.error)
 			return
 		}
-		const problems = Array.isArray(data.problems) ? data.problems : []
-		if (problems.length === 0) {
-			await dialog.alert('problems配列が見つからないか、中身が空です。')
-			return
-		}
-		const isConfirmed = await dialog.confirm(`${problems.length}問を読み込みます。現在入力中の問題はすべて置き換えられますがよろしいですか？`)
+		const isConfirmed = await dialog.confirm(`${checked.count}問を読み込みます。現在入力中の問題はすべて置き換えられますがよろしいですか？`)
 		if (!isConfirmed) return
 
-		const built: ProblemDraft[] = problems.map((p: unknown) => problemFromPrefill(p, ids.current))
-		if (built.length === 0) built.push(newProblemDraft(ids.current))
-		const cur = formRef.current
-		const next: MakeForm = { ...cur, problems: built }
-		if (typeof data.title === 'string') next.title = data.title
-		if (typeof data.description === 'string') next.description = data.description
-		if (data.subjectId !== undefined) next.subjectId = normalizeSelectValue(Number(data.subjectId) || 0, SUBJECT_OPTIONS)
-		if (data.gradeId !== undefined) next.gradeId = normalizeSelectValue(Number(data.gradeId) || 0, GRADE_OPTIONS)
-		if (data.shuffleProblems !== undefined) next.shuffleProblems = !!data.shuffleProblems
+		const next = applyImportedBookJson(formRef.current, data, ids.current)
 		formRef.current = next
 		setForm(next)
 		saveBackup(BACKUP_KEY, collectBackupSnapshot(next)) // 既存の saveBackupNow()
@@ -340,152 +273,21 @@ export default function MakePage() {
 			</header>
 
 			<main>
-				<div className="make-container" ref={containerRef}>
-					<section className="make-section">
-						<p className="make-section-title">基本情報</p>
-
-						<label className="make-label" htmlFor="book-title-input">
-							タイトル
-						</label>
-						<input
-							type="text"
-							id="book-title-input"
-							placeholder="例: 近世の日本"
-							maxLength={60}
-							value={form.title}
-							onChange={(e) => setForm((cur) => ({ ...cur, title: e.target.value }))}
-						/>
-
-						<label className="make-label" htmlFor="book-description-input">
-							説明
-						</label>
-						<textarea
-							id="book-description-input"
-							placeholder="どんな問題集か説明を書きましょう"
-							maxLength={200}
-							value={form.description}
-							onChange={(e) => setForm((cur) => ({ ...cur, description: e.target.value }))}
-						></textarea>
-
-						<div className="make-inline-fields">
-							<div className="make-inline-field">
-								<label className="make-label" htmlFor="book-subject-select">
-									教科
-								</label>
-								<select
-									id="book-subject-select"
-									value={form.subjectId}
-									onChange={(e) => setForm((cur) => ({ ...cur, subjectId: e.target.value }))}
-								>
-									{SUBJECT_OPTIONS.map((o) => (
-										<option key={o.value} value={o.value}>
-											{o.label}
-										</option>
-									))}
-								</select>
-							</div>
-							<div className="make-inline-field">
-								<label className="make-label" htmlFor="book-grade-select">
-									学年
-								</label>
-								<select
-									id="book-grade-select"
-									value={form.gradeId}
-									onChange={(e) => setForm((cur) => ({ ...cur, gradeId: e.target.value }))}
-								>
-									{GRADE_OPTIONS.map((o) => (
-										<option key={o.value} value={o.value}>
-											{o.label}
-										</option>
-									))}
-								</select>
-							</div>
-						</div>
-
-						<label className="shuffle-choices-option">
-							<input
-								type="checkbox"
-								id="book-shuffle-problems-checkbox"
-								checked={form.shuffleProblems}
-								onChange={(e) => setForm((cur) => ({ ...cur, shuffleProblems: e.target.checked }))}
-							/>
-							<span>問題の出題順のシャッフルを許可する</span>
-						</label>
-
-						<label className="make-label">公開設定</label>
-						<div className="answer-type-selector">
-							<label className="answer-type-option">
-								<input
-									type="radio"
-									className="book-visibility-radio"
-									name="book-visibility"
-									value="public"
-									checked={!form.isPrivate}
-									onChange={() => setForm((cur) => ({ ...cur, isPrivate: false }))}
-								/>
-								<span>公開</span>
-							</label>
-							<label className="answer-type-option">
-								<input
-									type="radio"
-									className="book-visibility-radio"
-									name="book-visibility"
-									value="private"
-									checked={form.isPrivate}
-									onChange={() => setForm((cur) => ({ ...cur, isPrivate: true }))}
-								/>
-								<span>非公開</span>
-							</label>
-						</div>
-					</section>
-
-					<section className="make-section">
-						<div className="make-section-header">
-							<p className="make-section-title">問題</p>
-							<div className="import-export-buttons">
-								<button id="import-json-button" type="button" className="io-button" onClick={() => jsonInputRef.current?.click()}>
-									JSON読込
-								</button>
-								<button id="export-json-button" type="button" className="io-button" onClick={handleExportJson}>
-									JSON書出
-								</button>
-								<a
-									id="ai-prompt-download-link"
-									className="io-button"
-									href={`${import.meta.env.BASE_URL}prompts/book-prompt.md`}
-									download="book-prompt.md"
-								>
-									AI用プロンプト
-								</a>
-							</div>
-						</div>
-						<p className="io-hint">
-							「AI用プロンプト」をダウンロードしてAIに添付すると、AIに問題を作成してもらいやすくなります。できあがったJSONを「JSON読込」で読み込んだり、入力中の内容を「JSON書出」で書き出せます。
-						</p>
-						<input
-							ref={jsonInputRef}
-							type="file"
-							id="import-json-file-input"
-							accept="application/json,.json"
-							className="hidden"
-							onChange={(e) => handleImportJsonFile(e.target.files?.[0], e.target)}
-						/>
-
-						<div id="problems-list">
-							{form.problems.map((p, index) => (
-								<ProblemCard key={p.uid} index={index} problem={p} ids={ids.current} update={updateProblem} remove={removeProblem} />
-							))}
-						</div>
-
-						<button id="add-problem-button" type="button" className="add-button" onClick={addProblem}>
-							＋ 問題を追加
-						</button>
-					</section>
-
-					<button id="submit-button" type="button" className="submit-button" disabled={submitting} onClick={handleSubmit}>
-						この内容で作成する
-					</button>
-				</div>
+				<BookEditorForm
+					mode="make"
+					containerRef={containerRef}
+					form={form}
+					setForm={setForm}
+					ids={ids.current}
+					updateProblem={updateProblem}
+					removeProblem={removeProblem}
+					addProblem={addProblem}
+					jsonInputRef={jsonInputRef}
+					onImportJsonFile={handleImportJsonFile}
+					onExportJson={handleExportJson}
+					busy={submitting}
+					onSubmit={handleSubmit}
+				/>
 			</main>
 		</PageShell>
 	)

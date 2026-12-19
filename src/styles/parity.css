@@ -11,16 +11,22 @@
  *   空の <textarea>（基準線が、枠の下端になる）は、標準モードでは、下に約8pxの隙間ができてしまう。
  *   → 上端に揃えて、この隙間をなくす（互換モードと同じ寸法になる）。
  *
- * ---- 2. 背景色がキャンバス全体に広がる差 ----
+ * ---- 2. 背景色がキャンバス全体に広がる差（ログイン以外の全ページ） ----
  *   既存は、<body> に背景色があり、<html> には無いため、背景色が画面全体（キャンバス）に広がる。
- *   新しいサイトは、背景色がページの枠（.page-◯◯）にあるため、内容が画面より短いと、下が白く残る。
- *   → <html> に同じ背景色を付ける（レイアウトは変えない。塗りだけ）。色は、各ページのCSSの --bg と同じ値。
+ *   新しいサイトは、背景色がページの枠（.page-◯◯）にあるため、内容が画面より短いと、下が白く残る
+ *   （解答・暗記カードの学習は、PCの画面で、実際に出る）。
+ *   → <html> に同じ背景色を付ける（レイアウトは変えない。塗りだけ）。
  */
 
-/* 作成・編集（make） */
-html.ui-new .page-make textarea {
+/* 作成・編集（make・edit）：空の textarea の下の隙間 */
+html.ui-new .page-make textarea,
+html.ui-new .page-edit textarea {
 	vertical-align: top;
 }
-html.ui-new:has(.page-make) {
-	background-color: #eef1f5; /* make.css の --bg */
+
+/* 背景色：ログイン以外のページ（ログインは、body に min-height: 100vh があり、画面全体を覆う）。
+   色は、各ページのCSSの --bg（app.css・answer.css・answerCard.css・make.css・edit.css は、すべて #eef1f5）と同じ。
+   ページを足したら、ここにも足す（makeCard・editCard・live…）。 */
+html.ui-new:has(.page-app, .page-answer, .page-answerCard, .page-make, .page-edit) {
+	background-color: #eef1f5;
 }
