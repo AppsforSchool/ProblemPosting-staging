@@ -5,8 +5,10 @@ import { parseHomeRoute } from './lib/homeRoute'
 import AnswerCardPage from './pages/AnswerCardPage'
 import AnswerPage from './pages/AnswerPage'
 import HomePage from './pages/HomePage'
+import EditCardPage from './pages/EditCardPage'
 import EditPage from './pages/EditPage'
 import LoginPage from './pages/LoginPage'
+import MakeCardPage from './pages/MakeCardPage'
 import MakePage from './pages/MakePage'
 import NotFoundPage from './pages/NotFoundPage'
 
@@ -19,7 +21,7 @@ import NotFoundPage from './pages/NotFoundPage'
 // ★ ホームの画面（#/books・#/cards・#/books/<ID>・#/cards/<ID>・#/open/<ID>）は、<Routes> の外で判定する。
 //   カードをタップして、モーダルを開く（#/books/<ID> に移る）とき、ホームの画面を作り直さない（一覧のデータ・絞り込みを保つ）ため。
 //   ルートごとに別の <Route> にすると、ルーターの内部の作りによっては、画面が作り直されて、一覧を取り直してしまう。
-//   ★ 3c-②の時点：問題集の作成（/books/new）・編集（/books/:id/edit）まで作った。暗記カードの作成・編集・ライブの画面は、まだ無い（次の段階以降）。
+//   ★ 3c-④の時点：問題集・暗記カードの、作成・編集（/books/new・/books/:id/edit・/cards/new・/cards/:id/edit）まで作った。ライブの画面は、まだ無い（次の段階以降）。
 //     それらのパスは「見つかりません」になる。
 export default function App() {
 	const location = useLocation()
@@ -40,6 +42,22 @@ export default function App() {
 						element={
 							<RequireAuth page="edit">
 								<EditPage />
+							</RequireAuth>
+						}
+					/>
+					<Route
+						path="/cards/:id/edit"
+						element={
+							<RequireAuth page="editCard">
+								<EditCardPage />
+							</RequireAuth>
+						}
+					/>
+					<Route
+						path="/cards/new"
+						element={
+							<RequireAuth page="makeCard" loadingText="Firebaseに接続しています｡">
+								<MakeCardPage />
 							</RequireAuth>
 						}
 					/>
