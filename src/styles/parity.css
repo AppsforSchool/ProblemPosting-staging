@@ -18,17 +18,18 @@
  *   → <html> に同じ背景色を付ける（レイアウトは変えない。塗りだけ）。
  */
 
-/* 作成・編集（make・edit・makeCard・editCard）：空の textarea の下の隙間 */
+/* 作成・編集・ライブ（make・edit・makeCard・editCard・live）：空の textarea の下の隙間 */
 html.ui-new .page-make textarea,
 html.ui-new .page-edit textarea,
 html.ui-new .page-makeCard textarea,
-html.ui-new .page-editCard textarea {
+html.ui-new .page-editCard textarea,
+html.ui-new .page-live textarea {
 	vertical-align: top;
 }
 
 /* 背景色：ログイン以外のページ（ログインは、body に min-height: 100vh があり、画面全体を覆う）。
    色は、各ページのCSSの --bg（app.css・answer.css・answerCard.css・make.css・edit.css・makeCard.css・editCard.css は、すべて #eef1f5）と同じ。
-   ページを足したら、ここにも足す（live…）。 */
+   ページを足したら、ここにも足す。ライブ（live）は、暗い配色のグラデーションの背景で、body に min-height: 100vh があり、画面全体を覆うので、背景色の補正は要らない（ピクセルで一致を確認済み）。 */
 html.ui-new:has(.page-app, .page-answer, .page-answerCard, .page-make, .page-edit, .page-makeCard, .page-editCard) {
 	background-color: #eef1f5;
 }

@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import type { ReactNode, Ref } from 'react'
 import { DialogHost } from '../ui/DialogProvider'
 
 /**
@@ -6,12 +6,27 @@ import { DialogHost } from '../ui/DialogProvider'
  * ・ui-page   … 全ページ共通の印（ダイアログのCSSが、これに限定される）
  * ・page-◯◯  … ページごとの印（そのページのCSSが、これに限定される。build/scopeCss.ts）
  * ダイアログの表示部分も、この枠の中に置く（ページのCSS .modal-overlay などが、効くようにするため）。
+ *
+ * ★ plain（ライブの画面用）：
+ *   ・ui-page を付けない（共通のダイアログCSSを、当てない。ライブは、liveStyle.css だけを読み込んでいた＝既存と同じ）。
+ *   ・共通の DialogHost を置かない（ライブは、独自のダイアログを、骨組みの中に持っている。features/live/liveDialog.ts）。
+ *   ・rootRef … ライブの動き（コントローラー）が、この枠の中の要素を操作するために使う。
  */
-export function PageShell({ name, children }: { name: string; children: ReactNode }) {
+export function PageShell({
+	name,
+	children,
+	plain = false,
+	rootRef,
+}: {
+	name: string
+	children: ReactNode
+	plain?: boolean
+	rootRef?: Ref<HTMLDivElement>
+}) {
 	return (
-		<div className={`ui-page page-${name}`}>
+		<div className={plain ? `page-${name}` : `ui-page page-${name}`} ref={rootRef}>
 			{children}
-			<DialogHost />
+			{plain ? null : <DialogHost />}
 		</div>
 	)
 }
