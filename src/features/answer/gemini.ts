@@ -160,3 +160,109 @@ async function callGeminiForDescriptiveGrading(model: string, apiKey: string, pa
 
 	return { score, reason: String(parsed.reason || ''), model }
 }
+
+export interface BatchGradingItem {
+	userId: string
+	score: number
+	reason: string
+}
+
+/** ライブの主催者用：複数人の記述解答を、まとめて採点する（既存の liveHostScript.js の gradeDescriptiveBatch と同じ）。 */
+export async function gradeDescriptiveBatch({
+	problem,
+	modelAnswer,
+	gradingCriteria,
+	imageUrl,
+	submissions,
+}: {
+	problem: string
+	modelAnswer: string
+	gradingCriteria: string
+	imageUrl: string
+	submissions: Array<{ userId: string; text: string }>
+}): Promise<BatchGradingItem[]> {
+	const apiKey = await getGeminiApiKey()
+
+	const promptLines = [
+		'あなたは採点者です。以下の問題・模範解答・採点基準をもとに、複数の生徒の解答をそれぞれ10点満点で採点してください。',
+		'',
+		`【問題文】\n${problem}`,
+		'',
+		`【模範解答】\n${modelAnswer}`,
+	]
+	if (gradingCriteria) promptLines.push('', `【採点基準】\n${gradingCriteria}`)
+	if (imageUrl) promptLines.push('', '※ 問題にはこのあとに続く画像が添付されています。採点の際は画像の内容も踏まえてください。')
+
+	promptLines.push('', '【生徒ごとの解答】')
+	submissions.forEach((s) => {
+		promptLines.push(`userId: ${s.userId}\n解答: ${s.text}`)
+	})
+	promptLines.push('', '各生徒について、userId・0〜10の整数のscore・生徒に向けた日本語の簡潔な評価理由reasonを配列で返してください。全員分を必ず含めてください。')
+
+	const parts: Part[] = [{ text: promptLines.join('\n') }]
+	if (imageUrl) {
+		try {
+			const { mimeType, base64 } = await fetchImageAsBase64(imageUrl)
+			parts.push({ inlineData: { mimeType, data: base64 } })
+		} catch (error) {
+			console.error('問題画像の取得に失敗しました:', error)
+		}
+	}
+
+	// ★ 候補モデルを順に試し、失敗したら次のモデルにフォールバックする
+	let lastError: unknown = null
+	for (const model of GEMINI_MODEL_CANDIDATES) {
+		try {
+			return await callGeminiForBatchGrading(model, apiKey, parts)
+		} catch (error) {
+			console.error(`Gemini一括採点エラー(モデル: ${model}):`, error)
+			lastError = error
+		}
+	}
+	throw lastError || new Error('Gemini APIでの採点にすべて失敗しました。')
+}
+
+async function callGeminiForBatchGrading(model: string, apiKey: string, parts: Part[]): Promise<BatchGradingItem[]> {
+	const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+		method: 'POST',
+		headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
+		body: JSON.stringify({
+			contents: [{ role: 'user', parts }],
+			generationConfig: {
+				responseMimeType: 'application/json',
+				responseSchema: {
+					type: 'array',
+					items: {
+						type: 'object',
+						properties: {
+							userId: { type: 'string' },
+							score: { type: 'integer' },
+							reason: { type: 'string' },
+						},
+						required: ['userId', 'score', 'reason'],
+					},
+				},
+			},
+		}),
+	})
+
+	if (!response.ok) {
+		const errorBody = await response.text().catch(() => '')
+		throw new Error(`Gemini APIエラー(${model}): ${response.status} ${errorBody}`)
+	}
+
+	const data = (await response.json()) as {
+		candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>
+	}
+	const resultText = data?.candidates?.[0]?.content?.parts?.[0]?.text
+	if (!resultText) throw new Error(`Gemini APIから採点結果が得られませんでした。(${model})`)
+
+	const parsed = JSON.parse(resultText)
+	if (!Array.isArray(parsed)) throw new Error(`採点結果の形式が不正です。(${model})`)
+
+	return parsed.map((item: { userId?: unknown; score?: unknown; reason?: unknown }) => ({
+		userId: String(item.userId),
+		score: Math.max(0, Math.min(10, Math.round(Number(item.score) || 0))),
+		reason: String(item.reason || ''),
+	}))
+}
