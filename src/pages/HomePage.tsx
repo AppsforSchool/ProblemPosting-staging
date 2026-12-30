@@ -12,6 +12,7 @@ import { RecruitStartModal } from '../features/home/RecruitStartModal'
 import { SettingModal, type SettingModalData } from '../features/home/SettingModal'
 import { SolvedModal, type SolvedTarget } from '../features/home/SolvedModal'
 import { useHomeData, type HomeMe } from '../features/home/useHomeData'
+import { useNoticeAlerts } from '../features/notices/useNotices'
 import { runFirestoreDiagnostics } from '../lib/diag'
 import { useGlobalErrorAlerts } from '../lib/errorAlerts'
 import { homePath, type HomeRoute } from '../lib/homeRoute'
@@ -88,6 +89,7 @@ export default function HomePage({ route }: { route: HomeRoute }) {
 		onFinished: finishLoading,
 	})
 	const { ready, meIsAdmin, books, decks, live, rebuild, requestRebuild } = data
+	useNoticeAlerts(ready && overlayHidden) // 管理者からのお知らせは、ホームを読み込み終えてから出す
 
 	// ---- ページを開いたとき（既存の DOMContentLoaded） ----
 	useEffect(() => {

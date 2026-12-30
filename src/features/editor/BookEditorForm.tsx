@@ -1,7 +1,7 @@
 import type { Dispatch, RefObject, SetStateAction } from 'react'
 import type { BookFormState } from './bookForm'
 import type { IdSource, ProblemDraft } from './bookDraft'
-import { BasicInfoFields } from './BasicInfoFields'
+import { GRADE_OPTIONS, SUBJECT_OPTIONS } from './constants'
 import { ProblemCard } from './ProblemCard'
 
 // ★ 問題集の作成・編集の、入力フォーム全体（既存の make.html / edit.html の <div class="make-container"> の中）。
@@ -37,43 +37,116 @@ export function BookEditorForm(props: Props) {
 
 	return (
 		<div className="make-container" ref={props.containerRef}>
-			<BasicInfoFields
-				kind="book"
-				titlePlaceholder="例: 近世の日本"
-				descriptionPlaceholder="どんな問題集か説明を書きましょう"
-				values={form}
-				onChange={(patch) => set(patch)}
-				afterDescription={
-					isEdit && (
-						<div id="made-by-area" className={props.showMadeBy ? '' : 'hidden'}>
-							<label className="make-label" htmlFor="book-madeBy-input">
-								作成者のユーザーID（管理者のみ変更可）
-							</label>
-							<input
-								type="text"
-								id="book-madeBy-input"
-								placeholder="userId"
-								value={form.madeBy}
-								onChange={(e) => set({ madeBy: e.target.value })}
-							/>
-						</div>
-					)
-				}
-				checkbox={{
-					id: 'book-shuffle-problems-checkbox',
-					label: '問題の出題順のシャッフルを許可する',
-					checked: form.shuffleProblems,
-					onChange: (checked) => set({ shuffleProblems: checked }),
-				}}
-				visibilityLocked={props.visibilityLocked}
-				afterVisibility={
-					isEdit && (
-						<p id="visibility-locked-message" className={'visibility-locked-message' + (props.visibilityLocked ? '' : ' hidden')}>
-							一度公開した問題集は非公開に戻せません。
-						</p>
-					)
-				}
-			/>
+			<section className="make-section">
+				<p className="make-section-title">基本情報</p>
+
+				<label className="make-label" htmlFor="book-title-input">
+					タイトル
+				</label>
+				<input
+					type="text"
+					id="book-title-input"
+					placeholder="例: 近世の日本"
+					maxLength={60}
+					value={form.title}
+					onChange={(e) => set({ title: e.target.value })}
+				/>
+
+				<label className="make-label" htmlFor="book-description-input">
+					説明
+				</label>
+				<textarea
+					id="book-description-input"
+					placeholder="どんな問題集か説明を書きましょう"
+					maxLength={200}
+					value={form.description}
+					onChange={(e) => set({ description: e.target.value })}
+				></textarea>
+
+				{isEdit && (
+					<div id="made-by-area" className={props.showMadeBy ? '' : 'hidden'}>
+						<label className="make-label" htmlFor="book-madeBy-input">
+							作成者のユーザーID（管理者のみ変更可）
+						</label>
+						<input
+							type="text"
+							id="book-madeBy-input"
+							placeholder="userId"
+							value={form.madeBy}
+							onChange={(e) => set({ madeBy: e.target.value })}
+						/>
+					</div>
+				)}
+
+				<div className="make-inline-fields">
+					<div className="make-inline-field">
+						<label className="make-label" htmlFor="book-subject-select">
+							教科
+						</label>
+						<select id="book-subject-select" value={form.subjectId} onChange={(e) => set({ subjectId: e.target.value })}>
+							{SUBJECT_OPTIONS.map((o) => (
+								<option key={o.value} value={o.value}>
+									{o.label}
+								</option>
+							))}
+						</select>
+					</div>
+					<div className="make-inline-field">
+						<label className="make-label" htmlFor="book-grade-select">
+							学年
+						</label>
+						<select id="book-grade-select" value={form.gradeId} onChange={(e) => set({ gradeId: e.target.value })}>
+							{GRADE_OPTIONS.map((o) => (
+								<option key={o.value} value={o.value}>
+									{o.label}
+								</option>
+							))}
+						</select>
+					</div>
+				</div>
+
+				<label className="shuffle-choices-option">
+					<input
+						type="checkbox"
+						id="book-shuffle-problems-checkbox"
+						checked={form.shuffleProblems}
+						onChange={(e) => set({ shuffleProblems: e.target.checked })}
+					/>
+					<span>問題の出題順のシャッフルを許可する</span>
+				</label>
+
+				<label className="make-label">公開設定</label>
+				<div className="answer-type-selector">
+					<label className="answer-type-option">
+						<input
+							type="radio"
+							className="book-visibility-radio"
+							name="book-visibility"
+							value="public"
+							checked={!form.isPrivate}
+							onChange={() => set({ isPrivate: false })}
+						/>
+						<span>公開</span>
+					</label>
+					<label className="answer-type-option">
+						<input
+							type="radio"
+							className="book-visibility-radio"
+							name="book-visibility"
+							value="private"
+							checked={form.isPrivate}
+							disabled={!!props.visibilityLocked}
+							onChange={() => set({ isPrivate: true })}
+						/>
+						<span>非公開</span>
+					</label>
+				</div>
+				{isEdit && (
+					<p id="visibility-locked-message" className={'visibility-locked-message' + (props.visibilityLocked ? '' : ' hidden')}>
+						一度公開した問題集は非公開に戻せません。
+					</p>
+				)}
+			</section>
 
 			<section className="make-section">
 				<div className="make-section-header">

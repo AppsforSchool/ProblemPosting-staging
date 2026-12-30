@@ -430,3 +430,13 @@
 - 戻し方：Settings → Pages の Source を「Deploy from a branch」→ `legacy` / (root)。**戻るのは画面のコードだけで、書き込んだデータは戻らない。**
 - 切り替え後の不具合の修正は、引き続き検証用に入れてから、同じ手順で本番へ反映する。
 
+
+## お知らせ機能（T-eachから移植）と、問題投稿のWorker
+- **新しい機能**（移行ではなく、ユーザーの指示による追加）。管理者が「全員」か「選んだ人」に送る。未読はホームでアラート（一度だけ・一度に5件まで）。メニューから履歴。管理者は送信・送信済み一覧・閲覧状況・削除。
+- **Worker `problemposting-api`**：`worker/`・`wrangler.toml`・`shared/notices.ts`。認証とFirestore接続は、T-eachのコードと同じ。Secretは `FIREBASE_SERVICE_ACCOUNT` だけ。反映は手動（`npm run deploy:worker`）。GitHub Actionsは、画面だけを反映する。
+- 保存先は `pp_notices`・`pp_notice_seen`（T-eachとは別）。**Firestoreのルールは変えていない**（ブラウザから読み書きできないことが前提。ルールに全体の許可がないかは未確認）。
+- 自動のアラートは、ホームだけ。固定文の「ゲームモード公開」のお知らせは削除した。
+- 画面：`features/notices/`・`lib/api.ts`・`lib/reload.ts`・`styles/notices.css`。
+- 検証：`pp-test-harness/notices/`（実物のWorkerをNodeで動かし、Firestoreとログイン鍵は擬似）。Cloudflare・実際のFirestoreでは未確認。
+- 検証用サイトと本番は、同じWorker・同じお知らせを使う。
+- Geminiなどのキーを Worker に移す作業は、含まない。

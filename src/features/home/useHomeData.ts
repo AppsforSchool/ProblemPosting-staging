@@ -22,7 +22,7 @@ import type { LoadingStage } from '../../lib/loadingStage'
 import { perfMark, perfNote } from '../../lib/perf'
 import { startPush } from '../../lib/push'
 import type { ImageGroupTracker } from '../../lib/statusBadge'
-import { getUserCache, hasActivePrize, resetUserCache, setUserCache, toMillisOrNull } from '../../lib/userCache'
+import { getUserCache, hasActivePrize, resetUserCache, setUserCache } from '../../lib/userCache'
 import type { DialogOptions } from '../../ui/DialogProvider'
 import { ensureUserCached } from './ensureUserCached'
 import { isActiveSessionStatus, parseBook, parseDeck, type ContentCache, type LiveSession } from './homeData'
@@ -62,10 +62,6 @@ export interface HomeData {
 	/** 一覧を作り直す（既存の handleFilterChange）。 */
 	requestRebuild: (animate?: string | Set<string> | null) => void
 }
-
-// ★ 最終確認時刻が指定日時より前（=未確認）なら、最新のお知らせをモーダルで表示する。
-//   一度表示されれば、直後に updateLastChecked() で最終確認時刻が更新されるため、次回以降は表示されない。
-const NOTICE_CUTOFF_MS = new Date(2026, 8, 1, 0, 0, 0).getTime() // 2026/09/01 0:00
 
 export function useHomeData({ myUserId, stage, userIconTracker, alert, onMe, onFinished }: Args): HomeData {
 	const [ready, setReady] = useState(false)
@@ -137,12 +133,6 @@ export function useHomeData({ myUserId, stage, userIconTracker, alert, onMe, onF
 				isAdmin,
 				nameClass: isAdmin ? 'admin' : hasActivePrize(getUserCache(myUserId)) ? 'prize' : '',
 			})
-
-			// ★ 最終確認時刻に応じて、お知らせモーダルを表示する（結果を待たずに進める）
-			const lastMillis = toMillisOrNull(userData.lastOpenedAt) || 0
-			if (lastMillis < NOTICE_CUTOFF_MS) {
-				void latest.current.alert('ゲームモード(β版)が公開されました！\nゲーム形式で、複数人で同時に問題を解くことができます。', { title: 'お知らせ' })
-			}
 
 			// ★ 非公開の絞り込みは isAdmin が必要なので、自分のユーザー情報が届いてから一覧を整理する
 			const loadBooks = async (): Promise<Set<string>> => {

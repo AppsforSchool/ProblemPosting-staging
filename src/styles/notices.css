@@ -1,0 +1,22 @@
+/* お知らせの画面（枠は、各ページの .modal-overlay / .modal-content を使う） */
+.notice-body { text-align: left; display: flex; flex-direction: column; gap: 0.8rem; color: var(--text); }
+.notice-body label { display: flex; flex-direction: column; gap: 0.3rem; font-size: 0.9rem; }
+.notice-body input[type='text'], .notice-body textarea {
+	width: 100%; box-sizing: border-box; font: inherit; font-size: 16px; padding: 0.6rem;
+	border: 1.5px solid var(--border); border-radius: var(--radius-md); background: var(--surface); color: var(--text);
+}
+.notice-body label.notice-check { flex-direction: row; align-items: center; gap: 0.5rem; }
+.notice-users { max-height: 30vh; overflow-y: auto; display: flex; flex-direction: column; gap: 0.5rem; }
+.notice-row { display: flex; flex-direction: column; gap: 0.3rem; padding: 0.7rem 0; border: 0; border-bottom: 1px solid var(--border); }
+.notice-row-button { background: none; font: inherit; color: var(--text); text-align: left; cursor: pointer; }
+.notice-muted { font-size: 0.8rem; color: var(--text-muted); }
+.notice-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.notice-error { color: #d64545; }
+.notice-button {
+	font: inherit; font-weight: 700; padding: 0.7rem; border: 0; border-radius: var(--radius-md);
+	background: var(--primary); color: #fff; cursor: pointer;
+}
+.notice-button:disabled { background: #dbe0e6; color: #9aa4ae; cursor: default; }
+.notice-delete { align-self: flex-start; padding: 0.4rem 0.9rem; background: #d64545; }
+/* 本文が長いお知らせでも、ボタンが画面の外に出ないようにする */
+.ui-page #app-dialog-modal .app-dialog-message { max-height: 55vh; overflow-y: auto; }

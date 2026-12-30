@@ -1,6 +1,7 @@
 import { useRef, useState, type ReactNode } from 'react'
 import { useAuth } from '../auth/AuthProvider'
 import { UserListModal } from '../features/home/UserListModal'
+import { NoticeListModal, NoticeSendModal, SentNoticesModal } from '../features/notices/NoticeModals'
 import { ProfileModal, type ProfileTarget } from '../features/ProfileModal'
 import { useDialog } from '../ui/DialogProvider'
 import { PushButton } from './PushButton'
@@ -58,6 +59,9 @@ export function AppFrame({ myUserId, me, meIsAdmin, headerTitle, modals, childre
 	// 自分のプロフィールを保存したあと、ドロワーの表示名を、すぐ更新する（ページ側の me は、読み込み時の値のため）
 	const [savedName, setSavedName] = useState<string | null>(null)
 
+	const [noticeView, setNoticeView] = useState<'list' | 'send' | 'sent' | null>(null)
+	const closeNotice = () => setNoticeView(null)
+
 	const closeDrawer = () => setDrawerOpen(false)
 
 	const openProfile = (userId: string, startEditMode = false) => {
@@ -113,6 +117,10 @@ export function AppFrame({ myUserId, me, meIsAdmin, headerTitle, modals, childre
 				}}
 			/>
 
+			{noticeView === 'list' && <NoticeListModal onClose={closeNotice} />}
+			{noticeView === 'send' && <NoticeSendModal onClose={closeNotice} />}
+			{noticeView === 'sent' && <SentNoticesModal onClose={closeNotice} />}
+
 			<div id="drawerOverlay" className={'drawer-overlay' + (drawerOpen ? ' is-open' : '')} onClick={closeDrawer}></div>
 			<div id="accountSettingsDrawer" className={'drawer' + (drawerOpen ? ' is-open' : '')}>
 				<div className="drawer-header">
@@ -157,6 +165,39 @@ export function AppFrame({ myUserId, me, meIsAdmin, headerTitle, modals, childre
 							}}
 						>
 							ユーザー一覧
+						</button>
+						<button
+							type="button"
+							className={'normal-button'}
+							style={{ marginBottom: '1rem' }}
+							onClick={() => {
+								closeDrawer()
+								setNoticeView('list')
+							}}
+						>
+							お知らせ
+						</button>
+						<button
+							type="button"
+							className={'normal-button' + (meIsAdmin ? '' : ' hidden')}
+							style={{ marginBottom: '1rem' }}
+							onClick={() => {
+								closeDrawer()
+								setNoticeView('send')
+							}}
+						>
+							お知らせを送る
+						</button>
+						<button
+							type="button"
+							className={'normal-button' + (meIsAdmin ? '' : ' hidden')}
+							style={{ marginBottom: '1rem' }}
+							onClick={() => {
+								closeDrawer()
+								setNoticeView('sent')
+							}}
+						>
+							送信済みのお知らせ
 						</button>
 						<PushButton initiallyVisible={false} />
 						<button id="logout-button" className="logout-button normal-button" onClick={() => void handleLogout()}>

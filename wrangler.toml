@@ -1,0 +1,11 @@
+name = "problemposting-api"
+main = "worker/index.ts"
+compatibility_date = "2025-05-08"
+
+[observability]
+enabled = true
+
+[vars]
+# 秘密の情報ではない。サービスアカウントの鍵は、Secret（FIREBASE_SERVICE_ACCOUNT）に入れる
+FIREBASE_PROJECT_ID = "appsforschool-study"
+ALLOWED_ORIGINS = "https://appsforschool.github.io,http://localhost:5173"
