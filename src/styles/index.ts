@@ -16,3 +16,4 @@ import './new/live.css'
 import './parity.css' // 既存の見た目との差の補正（既存のCSSは無改変のまま、別ファイルで足す）
 import './new/dialog.css'
 import './notices.css'
+import './siteLinks.css'

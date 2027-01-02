@@ -5,6 +5,7 @@ import { AppFrame, type MeInfo } from '../components/AppFrame'
 import { LoadingOverlay } from '../components/LoadingOverlay'
 import { PageShell } from '../components/PageShell'
 import { isSameIndexSet, currentYearMonth, parseProblems, shuffleArray, type FavoriteEntry, type Problem } from '../features/answer/answerData'
+import { buildTeachAskUrl, type SubmittedAnswer } from '../lib/teach'
 import { gradeDescriptiveAnswer } from '../features/answer/gemini'
 import { ImpressionWriteModal } from '../features/answer/ImpressionWriteModal'
 import { arrayRemove, arrayUnion, collection, db, doc, getDoc, getDocs, hedged, increment, orderBy, query, serverTimestamp, setDoc, updateDoc } from '../firebase'
@@ -75,6 +76,7 @@ export default function AnswerPage() {
 	const myFavorites = useRef<FavoriteEntry[]>([])
 	const correctCount = useRef(0)
 	const lastDescriptiveSubmission = useRef<string | null>(null)
+	const lastSubmittedAnswer = useRef<SubmittedAnswer>(null) // 「T-eachで教えてもらう」に渡す、提出した答え
 
 	// ---- いま解いている問題の状態（既存の nextProblem で、問題ごとに初期化されていたもの） ----
 	const [index, setIndex] = useState(0)
@@ -114,6 +116,7 @@ export default function AnswerPage() {
 			setModalOpen(false)
 			setLastResult(null)
 			lastDescriptiveSubmission.current = null
+			lastSubmittedAnswer.current = null
 			const isFav = myFavorites.current.some((f) => f && f.type === 'problem' && f.bookId === bookId && f.index === p.originalIndex)
 			setFavorited(isFav)
 			setFavText(isFav ? '★ お気に入りに追加済み' : '☆ お気に入りに追加')
@@ -315,6 +318,7 @@ export default function AnswerPage() {
 			}
 			setLocked(true)
 			setSkipDisabled(true)
+			lastSubmittedAnswer.current = { type: 'text', text: submittedText }
 			incrementMonthlyProblemCount()
 			void runDescriptiveGrading(submittedText)
 			return
@@ -328,6 +332,7 @@ export default function AnswerPage() {
 			}
 			const isCorrect = (problem.answer as string[]).includes(submittedText)
 			if (isCorrect) correctCount.current++
+			lastSubmittedAnswer.current = { type: 'text', text: submittedText }
 			setLocked(true)
 			incrementMonthlyProblemCount()
 			openResult({ kind: 'choice', isCorrect })
@@ -349,6 +354,7 @@ export default function AnswerPage() {
 			else if (selectedIndices.includes(k)) nextMarks[k] = 'incorrect'
 		})
 		setMarks(nextMarks)
+		lastSubmittedAnswer.current = { type: 'choice', indices: selectedIndices }
 		setSelected([])
 		setLocked(true)
 		incrementMonthlyProblemCount()
@@ -532,6 +538,16 @@ export default function AnswerPage() {
 									<p className="answer-explanation-label">解説</p>
 									<p id="answer-explanation-text">{modalView && modalView.explanation ? modalView.explanation : ''}</p>
 								</div>
+								{/* 【追加した機能】T-eachへの依頼。記述式の採点中は出さない */}
+								{problem && modalView && !modalView.statusVisible && (
+									<button
+										id="teach-each-button"
+										className="secondary-next-button"
+										onClick={() => window.open(buildTeachAskUrl(bookId, problem.originalIndex, lastSubmittedAnswer.current), '_blank', 'noopener')}
+									>
+										T-eachで教えてもらう
+									</button>
+								)}
 								<div id="answer-modal-actions-row" className={'answer-modal-actions' + (modalView && modalView.actionsRowVisible ? '' : ' hidden')}>
 									<button id="show-problem-button" className={'secondary-next-button' + (modalView && modalView.showProblemVisible ? '' : ' hidden')} onClick={() => setModalOpen(false)}>
 										問題を表示

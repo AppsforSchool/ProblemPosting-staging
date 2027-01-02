@@ -440,3 +440,8 @@
 - 検証：`pp-test-harness/notices/`（実物のWorkerをNodeで動かし、Firestoreとログイン鍵は擬似）。Cloudflare・実際のFirestoreでは未確認。
 - 検証用サイトと本番は、同じWorker・同じお知らせを使う。
 - Geminiなどのキーを Worker に移す作業は、含まない。
+
+## T-each連携（追加した機能）
+- 解答モーダルの「T-eachで教えてもらう」（記述式の採点中は出さない）と、ホームの「T-eachはこちらから →」。`lib/teach.ts`・`AnswerPage.tsx`・`HomePage.tsx`・`styles/siteLinks.css`。
+- リンク先は、`/ProblemPosting-staging/` では `T-each-staging`、それ以外は `T-each`（仕様書の一時的な書き換えはしない）。
+- `n` は `originalIndex + 1`、`c` は提出した答え（500文字まで）。T-each側の受け口は、未確認。

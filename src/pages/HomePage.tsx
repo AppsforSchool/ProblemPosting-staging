@@ -13,6 +13,7 @@ import { SettingModal, type SettingModalData } from '../features/home/SettingMod
 import { SolvedModal, type SolvedTarget } from '../features/home/SolvedModal'
 import { useHomeData, type HomeMe } from '../features/home/useHomeData'
 import { useNoticeAlerts } from '../features/notices/useNotices'
+import { TEACH_HOME_URL } from '../lib/teach'
 import { runFirestoreDiagnostics } from '../lib/diag'
 import { useGlobalErrorAlerts } from '../lib/errorAlerts'
 import { homePath, type HomeRoute } from '../lib/homeRoute'
@@ -249,6 +250,11 @@ export default function HomePage({ route }: { route: HomeRoute }) {
 			>
 				{(frame) => (
 					<main>
+						{/* 【追加した機能】T-eachへのリンク（高校見学の同じバナーと、同じ作り） */}
+						<a id="t-each-banner" href={TEACH_HOME_URL} target="_blank" rel="noopener noreferrer">
+							T-eachはこちらから →
+						</a>
+
 						<div className="books-container">
 							<p className="title">問題集一覧</p>
 							<div className="narrow-down-area">

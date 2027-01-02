@@ -1,0 +1,27 @@
+/* 「T-eachはこちらから →」バナー（高校見学の siteLinks.css と同じ形。色は、このサイトのテーマ色） */
+html.ui-new .ui-page.page-app #t-each-banner {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 0.4rem;
+	max-width: 560px;
+	box-sizing: border-box;
+	width: calc(100% - 2rem);
+	margin: 0.75rem auto;
+	padding: 0.75rem 1rem;
+	background-color: color-mix(in srgb, var(--primary) 8%, transparent);
+	border: 1px solid color-mix(in srgb, var(--primary) 25%, transparent);
+	border-radius: var(--radius-md);
+	color: var(--primary);
+	font-weight: 700;
+	font-size: 0.92rem;
+	text-decoration: none;
+}
+html.ui-new .ui-page.page-app #t-each-banner:hover {
+	background-color: color-mix(in srgb, var(--primary) 14%, transparent);
+}
+/* 解答モーダルの「T-eachで教えてもらう」は、下の2つのボタンとの間を空ける */
+html.ui-new #teach-each-button {
+	width: 100%;
+	margin-bottom: 0.6rem;
+}
